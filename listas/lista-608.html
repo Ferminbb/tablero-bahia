@@ -2569,9 +2569,11 @@ $('#sel-vend').onchange = e => {
   }
   save();
   renderClientControls();
+  if (!$('#cli-dd').hidden) renderClientDropdown($('#cli-search').value.includes('—') ? '' : $('#cli-search').value);
 };
 
 $('#cli-search').onfocus = () => renderClientDropdown($('#cli-search').value.includes('—') ? '' : $('#cli-search').value);
+$('#cli-search').onclick = () => renderClientDropdown($('#cli-search').value.includes('—') ? '' : $('#cli-search').value);
 $('#cli-search').oninput = e => renderClientDropdown(e.target.value);
 $('#cli-dd').onclick = e => {
   const opt = e.target.closest('.cli-opt[data-cid]');
