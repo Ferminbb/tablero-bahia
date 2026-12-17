@@ -735,10 +735,6 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
         <span>Total c/IVA</span>
         <strong id="dk-iva" style="color:var(--brand-ink)">$0,00</strong>
       </div>
-      <div class="stat dock-stk-stat" id="dk-stk-stat" title="Clic para abrir el Simulador de Stock Bahía Blanca">
-        <span id="dk-stk-lbl">Stock BB</span>
-        <strong id="dk-stk-val">—</strong>
-      </div>
     </div>
     <div class="dock-acts">
       <button type="button" class="btn stk-btn" id="dk-stock">Simular Stock BB</button>
@@ -884,7 +880,6 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
     <div class="modal-ft">
       <div style="display:flex;flex-wrap:wrap;gap:7px">
         <button type="button" class="btn warn-btn" id="btn-stk-clamp" disabled>Ajustar todo al stock BB</button>
-        <button type="button" class="btn" id="btn-stk-copy-short" disabled>Copiar faltantes (Mendoza)</button>
         <button type="button" class="btn" id="btn-stk-copy-ok" disabled>Copiar disponible BB</button>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:7px">
@@ -1509,39 +1504,9 @@ function updateDockAndSummary() {
     $('#dk-bar').style.width = pctFill + '%';
     $('#dk-neto').textContent = fm(t.neto);
     $('#dk-iva').textContent = fm(t.iva);
-    const dkStkStat = $('#dk-stk-stat');
-    if (dkStkStat) {
-      if (hasStockLoaded()) {
-        dkStkStat.hidden = false;
-        const sim = getStockSim();
-        const valEl = $('#dk-stk-val');
-        const lblEl = $('#dk-stk-lbl');
-        valEl.classList.remove('dock-stk-ok', 'dock-stk-warn', 'dock-stk-err');
-        if (sim.totShort === 0) {
-          lblEl.textContent = 'Stock BB (' + sim.okItems + '/' + sim.count + ' OK)';
-          valEl.textContent = '✓ Completo en BB';
-          valEl.classList.add('dock-stk-ok');
-        } else {
-          lblEl.textContent = 'Stock BB (' + Math.round(sim.pctCov) + '% cubre)';
-          valEl.textContent = '⚠ Faltan ' + fn0(sim.totShort) + ' b (' + sim.shortItems + (sim.shortItems === 1 ? ' SKU' : ' SKUs') + ')';
-          valEl.classList.add(sim.totCov === 0 ? 'dock-stk-err' : 'dock-stk-warn');
-        }
-      } else {
-        dkStkStat.hidden = true;
-      }
-    }
   }
   const btnStkLbl = $('#btn-stock-lbl');
-  if (btnStkLbl) {
-    if (t.count > 0 && hasStockLoaded()) {
-      const sim = getStockSim();
-      btnStkLbl.textContent = sim.totShort > 0
-        ? ('Simulador Stock · ' + sim.shortItems + (sim.shortItems === 1 ? ' faltante' : ' faltantes'))
-        : 'Simulador Stock · BB OK';
-    } else {
-      btnStkLbl.textContent = 'Simulador Stock BB';
-    }
-  }
+  if (btnStkLbl) btnStkLbl.textContent = 'Simulador Stock BB';
   if ($('#m-stock') && $('#m-stock').classList.contains('open')) {
     const ae = document.activeElement;
     if (!ae || !ae.classList.contains('s-qty')) renderStockModal();
@@ -1743,20 +1708,12 @@ function buildTsv() {
 }
 
 function renderOrderKpis(t) {
-  let stkHtml = '';
-  if (t.count > 0 && hasStockLoaded()) {
-    const sim = getStockSim();
-    stkHtml = sim.totShort === 0
-      ? '<span><span class="stk-pill ok">&#10003; Stock BB completo (' + sim.okItems + '/' + sim.count + ')</span></span>'
-      : '<span><span class="stk-pill ' + (sim.totCov === 0 ? 'err' : 'warn') + '">&#9888; Stock BB: faltan ' + fn0(sim.totShort) + ' b en ' + sim.shortItems + (sim.shortItems === 1 ? ' SKU' : ' SKUs') + '</span></span>';
-  }
   $('#ord-kpis').innerHTML =
     '<span><strong>' + t.bultos + '</strong> bultos (' + t.count + ' SKUs)</span>' +
     '<span><strong>' + fn0(t.litros) + '</strong> Lts</span>' +
     '<span><strong>' + fn2(t.palTot) + '</strong> pallets (Tetra ' + fn2(t.palTetra) + ' · Botella ' + fn2(t.palBot) + ')</span>' +
     '<span>Neto: <strong style="color:var(--fg)">' + fm(t.neto) + '</strong></span>' +
-    '<span>Total c/IVA: <strong style="color:var(--brand-ink)">' + fm(t.iva) + '</strong></span>' +
-    stkHtml;
+    '<span>Total c/IVA: <strong style="color:var(--brand-ink)">' + fm(t.iva) + '</strong></span>';
 }
 
 function renderOrderRowStockHtml(it, qty) {
@@ -1788,7 +1745,7 @@ function renderOrderModal() {
       '<td class="cod">' + it.cod + '</td>' +
       '<td style="text-align:left;white-space:normal;min-width:190px"><strong>' + esc(it.prod) + '</strong></td>' +
       '<td><input class="qi o-qty" type="text" inputmode="numeric" value="' + c.qty + '"></td>' +
-      '<td class="num o-pal" style="font-size:12px;text-align:center">' + formatPalSub(it, c.qty) + renderOrderRowStockHtml(it, c.qty) + '</td>' +
+      '<td class="num o-pal" style="font-size:12px;text-align:center">' + formatPalSub(it, c.qty) + '</td>' +
       '<td><input class="dcto-in o-d" data-di="0" maxlength="4" value="' + esc(d[0]||'') + '"></td>' +
       '<td><input class="dcto-in o-d" data-di="1" maxlength="4" value="' + esc(d[1]||'') + '"></td>' +
       '<td><input class="dcto-in o-d" data-di="2" maxlength="4" value="' + esc(d[2]||'') + '"></td>' +
@@ -2743,7 +2700,7 @@ $('#ord-tb').oninput = e => {
       const elPal = tr.querySelector('.o-pal');
       const elSNeto = tr.querySelector('.o-sneto');
       const elSIva = tr.querySelector('.o-siva');
-      if (elPal) elPal.innerHTML = formatPalSub(it, q) + renderOrderRowStockHtml(it, q);
+      if (elPal) elPal.textContent = formatPalSub(it, q);
       if (elSNeto) elSNeto.textContent = fm(pv.neto != null ? pv.neto * q : null);
       if (elSIva) elSIva.textContent = fm(pv.iva != null ? pv.iva * q : null);
       if ($('#ord-tot-qty')) $('#ord-tot-qty').textContent = t.bultos;
@@ -2868,10 +2825,9 @@ function renderStockModal() {
     $('#stk-tb').innerHTML =
       '<tr><td colspan="9" class="stk-empty">' +
         '<div>Todavía no cargaste artículos en el pedido.</div>' +
-        '<div style="margin-top:6px;font-size:12px">Cuando sumes bultos en la lista, acá vas a ver en tiempo real cuánto cubre <strong>Bahía Blanca</strong>, qué queda en saldo y qué falta pedir a <strong>Mendoza</strong>.</div>' +
+        '<div style="margin-top:6px;font-size:12px">Cuando sumes bultos en la lista, acá vas a ver en tiempo real cuánto cubre <strong>Bahía Blanca</strong>, el saldo resultante y si hay faltante en depósito.</div>' +
       '</td></tr>';
     $('#btn-stk-clamp').disabled = true;
-    $('#btn-stk-copy-short').disabled = true;
     $('#btn-stk-copy-ok').disabled = true;
     return;
   }
@@ -2890,7 +2846,7 @@ function renderStockModal() {
       '<small>' + fn2(sim.palCov) + ' P · ' + Math.round(sim.pctCov) + '% del pedido</small>' +
     '</div>' +
     '<div class="stk-kpi ' + shortCls + '">' +
-      '<span>Faltante (Mendoza / ajustar)</span>' +
+      '<span>Faltante en BB</span>' +
       '<strong>' + fn0(sim.totShort) + ' b</strong>' +
       '<small>' + (sim.totShort > 0 ? fn2(sim.palShort) + ' P sin cubrir en BB' : 'Sin faltantes en BB') + '</small>' +
     '</div>' +
@@ -2940,7 +2896,6 @@ function renderStockModal() {
 
   $('#stk-tb').innerHTML = rowsHtml + totRow;
   $('#btn-stk-clamp').disabled = sim.totShort === 0;
-  $('#btn-stk-copy-short').disabled = sim.totShort === 0;
   $('#btn-stk-copy-ok').disabled = sim.totCov === 0;
 }
 
@@ -2951,7 +2906,6 @@ function openStockModal() {
 
 $('#btn-stock-open').onclick = openStockModal;
 $('#dk-stock').onclick = openStockModal;
-$('#dk-stk-stat').onclick = openStockModal;
 $('#btn-ord-stock').onclick = () => { $('#m-order').classList.remove('open'); openStockModal(); };
 $('#btn-stk-to-ord').onclick = () => { $('#m-stock').classList.remove('open'); renderOrderModal(); $('#m-order').classList.add('open'); };
 
@@ -2999,22 +2953,6 @@ $('#btn-stk-clamp').onclick = () => {
   drawTable();
   renderStockModal();
   toast('Pedido ajustado al stock disponible en Bahía Blanca');
-};
-
-$('#btn-stk-copy-short').onclick = () => {
-  const sim = getStockSim();
-  const falt = sim.rows.filter(r => r.faltante > 0);
-  if (!falt.length) return;
-  const cli = getClientLabel();
-  const lines = ['*FALTANTES EN BAHÍA BLANCA (PEDIR A MENDOZA)*'];
-  if (cli) lines.push('Cliente: ' + cli);
-  lines.push('');
-  for (const r of falt) {
-    lines.push('• ' + fn0(r.faltante) + ' bultos — ' + r.it.prod + ' [' + r.it.cod + '] (Pedido: ' + fn0(r.qty) + ' · Stock BB: ' + fn0(r.stock) + ')');
-  }
-  lines.push('');
-  lines.push('Total faltante: *' + fn0(sim.totShort) + ' bultos* (' + fn2(sim.palShort) + ' pallets)');
-  copyText(lines.join('\n'), 'Detalle de faltantes copiado');
 };
 
 $('#btn-stk-copy-ok').onclick = () => {
