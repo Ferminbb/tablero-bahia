@@ -1038,6 +1038,7 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
     <div class="modal-bd">
       <div class="q-bar">
         <div class="q-opts">
+          <label><input type="checkbox" id="q-opt-simple"> Vista simple (dcto. total)</label>
           <label><input type="checkbox" id="q-opt-neto" checked> Mostrar Px. Neto</label>
           <label><input type="checkbox" id="q-opt-pub"> Mostrar Sug. Público u.</label>
           <label><input type="checkbox" id="q-opt-save" checked> Mostrar ahorro vs. lista</label>
@@ -2374,6 +2375,9 @@ function getQuoteConditions() {
 function renderQuoteModal() {
   const entries = getCartEntries();
   const card = $('#quote-card');
+  const chkSimple = $('#q-opt-simple');
+  if (chkSimple) chkSimple.checked = !!S.simpleView;
+  const isSimple = !!S.simpleView;
   const showNeto = $('#q-opt-neto').checked;
   const showPub = $('#q-opt-pub').checked;
   const showSave = $('#q-opt-save').checked;
@@ -2402,16 +2406,20 @@ function renderQuoteModal() {
     const {tags, eff} = getDiscountTags(it, v);
     const subIva = v.iva != null ? v.iva * c.qty : null;
     const pTxt = formatPalSub(it, c.qty);
-    const tagsHtml = tags.length
-      ? '<div class="q-dtags">' + tags.map(tg => '<span class="q-dtag">' + esc(tg) + '</span>').join('') + '</div>' +
-        (eff > 0.001 && tags.length > 1 ? '<div class="q-deff">Total -' + (eff * 100).toLocaleString(AR, {minimumFractionDigits:1, maximumFractionDigits:1}) + '%</div>' : '')
-      : '<span style="color:#9a8e94">—</span>';
+    const tagsHtml = isSimple
+      ? (eff > 0.0005
+          ? '<div class="q-dtags"><span class="q-dtag">' + pc(-eff) + '</span></div>'
+          : '<span style="color:#9a8e94">—</span>')
+      : (tags.length
+          ? '<div class="q-dtags">' + tags.map(tg => '<span class="q-dtag">' + esc(tg) + '</span>').join('') + '</div>' +
+            (eff > 0.001 && tags.length > 1 ? '<div class="q-deff">Total -' + (eff * 100).toLocaleString(AR, {minimumFractionDigits:1, maximumFractionDigits:1}) + '%</div>' : '')
+          : '<span style="color:#9a8e94">—</span>');
 
     return '<tr>' +
       '<td><div class="q-pname">' + esc(it.prod) + '</div><div class="q-pmeta">Cód. ' + it.cod + ' · ' + esc(pTxt) + '</div></td>' +
       '<td class="num" style="font-weight:700">' + c.qty + '</td>' +
-      '<td class="num" style="color:#73666c">' + fm(it.precio) + '</td>' +
-      '<td style="text-align:center;min-width:155px">' + tagsHtml + '</td>' +
+      (!isSimple ? '<td class="num" style="color:#73666c">' + fm(it.precio) + '</td>' : '') +
+      '<td style="text-align:center;' + (isSimple ? 'min-width:86px' : 'min-width:155px') + '">' + tagsHtml + '</td>' +
       (showNeto ? '<td class="num" style="font-weight:600">' + fm(v.neto) + '</td>' : '') +
       '<td class="num" style="font-weight:700;color:#6e1733;background:#fbf5f7">' + fm(v.iva) + '</td>' +
       (showPub ? '<td class="num" style="font-weight:600;color:#4f0e24;background:#f4e8ec">' + fm(v.pub) + '</td>' : '') +
@@ -2432,8 +2440,8 @@ function renderQuoteModal() {
       '<thead><tr>' +
         '<th class="tl">Producto</th>' +
         '<th>Bultos</th>' +
-        '<th>Px. Lista</th>' +
-        '<th class="tc">Descuentos</th>' +
+        (!isSimple ? '<th>Px. Lista</th>' : '') +
+        '<th class="tc">' + (isSimple ? 'Dcto. total' : 'Descuentos') + '</th>' +
         (showNeto ? '<th>Px. Neto</th>' : '') +
         '<th>Px. c/IVA</th>' +
         (showPub ? '<th>Sug. Púb. u.</th>' : '') +
@@ -2485,11 +2493,13 @@ function buildQuoteCanvas() {
   const entries = getCartEntries();
   if (!entries.length) return null;
   const t = getCartTotals();
+  const isSimple = !!S.simpleView;
   const showNeto = $('#q-opt-neto').checked;
   const showPub = $('#q-opt-pub').checked;
   const showSave = $('#q-opt-save').checked;
   const cl = getSelectedClient();
   const cliNombre = cl ? cl.nombre : (S.clienteManual || '');
+  const cliLoc = cl ? formatClientLoc(cl) : '';
   const hoy = new Date().toLocaleDateString(AR);
   const pills = getQuoteConditions();
 
@@ -2506,10 +2516,10 @@ function buildQuoteCanvas() {
   if (showPub) addColR('pub', 'Sug. Púb. u.', 92);
   addColR('iva', 'Px. c/IVA', 108);
   if (showNeto) addColR('neto', 'Px. Neto', 102);
-  const dctoW = 195;
-  cols.unshift({k:'dcto', lbl:'Descuentos', x: rx - dctoW/2, left: rx - dctoW, w: dctoW, align:'center'});
+  const dctoW = isSimple ? 96 : 195;
+  cols.unshift({k:'dcto', lbl:(isSimple ? 'Dcto. total' : 'Descuentos'), x: rx - dctoW/2, left: rx - dctoW, w: dctoW, align:'center'});
   rx -= dctoW;
-  addColR('lista', 'Px. Lista', 98);
+  if (!isSimple) addColR('lista', 'Px. Lista', 98);
   addColR('qty', 'Bultos', 58);
   const prodW = rx - pad - 8;
   cols.unshift({k:'prod', lbl:'Producto', x: pad, w: prodW, align:'left'});
@@ -2518,22 +2528,23 @@ function buildQuoteCanvas() {
   const rowLayout = entries.map(({it, c}) => {
     const v = calc(it);
     const {tags, eff} = getDiscountTags(it, v);
+    const dispTags = isSimple ? (eff > 0.0005 ? [pc(-eff)] : []) : tags;
     tmp.font = '600 13px Inter, Segoe UI, sans-serif';
     const nameLines = wrapLines(tmp, it.prod, prodW - 6);
     // Measure tag rows
     tmp.font = '700 10.5px Inter, Segoe UI, sans-serif';
     const tagRows = [];
     let curRow = [], curW = 0;
-    for (const tg of tags) {
+    for (const tg of dispTags) {
       const tw = tmp.measureText(tg).width + 14;
       if (curW + tw > dctoW - 10 && curRow.length) { tagRows.push(curRow); curRow = [{tg, tw}]; curW = tw + 4; }
       else { curRow.push({tg, tw}); curW += tw + 4; }
     }
     if (curRow.length) tagRows.push(curRow);
-    const hasEff = eff > 0.001 && tags.length > 1;
+    const hasEff = !isSimple && eff > 0.001 && tags.length > 1;
     const hProd = nameLines.length * 16 + 22;
     const hTags = Math.max(24, tagRows.length * 22 + (hasEff ? 16 : 0)) + 12;
-    return {it, c, v, tags, eff, hasEff, nameLines, tagRows, h: Math.max(52, hProd, hTags)};
+    return {it, c, v, tags: dispTags, eff, hasEff, nameLines, tagRows, h: Math.max(52, hProd, hTags)};
   });
 
   const hdH = 74;
@@ -2584,7 +2595,8 @@ function buildQuoteCanvas() {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#4a3f44';
   ctx.font = '600 12.5px Inter, Segoe UI, sans-serif';
-  ctx.fillText(cliNombre ? ('Cliente: ' + cliNombre) : 'Condiciones de cotización', pad, y + 26);
+  const cliCanvasTxt = cliNombre ? ('Cliente: ' + cliNombre + (cliLoc ? ' · ' + cliLoc : '')) : 'Condiciones de cotización';
+  ctx.fillText(cliCanvasTxt, pad, y + 26);
 
   // Pills right-aligned
   ctx.font = '600 11px Inter, Segoe UI, sans-serif';
@@ -3254,6 +3266,13 @@ $('#dk-wa').onclick = () => window.open('https://wa.me/?text=' + encodeURICompon
 $('#btn-ord-quote').onclick = () => { $('#m-order').classList.remove('open'); openQuoteModal(); };
 
 // Quote modal events
+$('#q-opt-simple').onchange = e => {
+  S.simpleView = !!e.target.checked;
+  try { localStorage.setItem(SIMPLE_VIEW_KEY, S.simpleView ? '1' : '0'); } catch(err){}
+  drawControls();
+  drawTable();
+  renderQuoteModal();
+};
 ['q-opt-neto','q-opt-pub','q-opt-save'].forEach(id => $('#' + id).onchange = renderQuoteModal);
 $('#btn-q-dl-png').onclick = downloadQuoteImage;
 $('#btn-q-copy-img').onclick = copyQuoteImage;
