@@ -316,6 +316,15 @@ tbody tr.on:hover{background:var(--on)}
 tbody tr.on td{border-bottom-color:var(--on-bd)}
 tbody tr.on td:first-child{box-shadow:inset 4px 0 0 var(--brand)}
 tbody tr.on td.iva,tbody tr.on td.pub{background:transparent}
+tbody tr.pdf-on:not(.on){background:var(--brand-soft)}
+tbody tr.pdf-on:not(.on):hover{background:var(--brand-soft)}
+tbody tr.pdf-on td:first-child{box-shadow:inset 4px 0 0 var(--brand)}
+.pdf-chk{width:15px;height:15px;accent-color:var(--brand);cursor:pointer;flex:0 0 auto;margin-right:2px;vertical-align:middle}
+.th-pdf-wrap{display:inline-flex;align-items:center;gap:5px;justify-content:center}
+.chip.preset{border-style:dashed;border-color:var(--brand-bd);color:var(--brand-ink);font-weight:600}
+.chip.preset.act{border-style:solid;background:var(--brand);border-color:var(--brand);color:#fff}
+.chip.pdf-clr{border-color:var(--line-s);color:var(--mut);font-size:11.5px}
+.hdr-btn.pdf-hi{border-color:var(--gold);background:rgba(230,196,150,.24);color:#fff}
 .dcto-tot-pill{
   display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:99px;
   background:var(--gr-bg);color:var(--gr);border:1px solid var(--gr-bd);font-size:12px;font-weight:700;
@@ -639,7 +648,10 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
   }
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   html,body{background:#fff!important;color:var(--fg)!important;font-size:13px}
-  .np,.np-empty,.workspace,.bar-wrap,.dock,.modal-bg,.toast,.hdr-act,.tools,.chips{display:none!important}
+  .np,.np-empty,.np-pdf-out,.workspace,.bar-wrap,.dock,.modal-bg,.toast,.hdr-act,.tools,.chips{display:none!important}
+  tbody tr.pdf-on{background:var(--r2)!important}
+  tbody tr.pdf-on.z{background:var(--r1)!important}
+  tbody tr.pdf-on td:first-child{box-shadow:none!important}
   .hdr{background:#4f0e24!important;color:#fff!important;padding:9px 14px;border-radius:6px;margin-bottom:6px}
   .hdr h1{font-size:20px;color:#fff!important}
   .hdr .sub{font-size:13px}
@@ -679,9 +691,9 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
         <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
         Excel lista
       </button>
-      <button type="button" id="btn-print" class="hdr-btn">
+      <button type="button" id="btn-print" class="hdr-btn" title="Generar PDF con las marcas o productos seleccionados">
         <svg class="ic" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-        PDF
+        <span id="btn-print-lbl">PDF</span>
       </button>
       <a href="index.html" class="hdr-btn">&larr; Listas</a>
       <a href="#" id="lnk-other" class="hdr-btn">Otra zona</a>
@@ -1273,6 +1285,7 @@ const BRAND_DEFS = [
   {k:'diamante',  lbl:'Diamante',         re:/\bdiamante\b/}
 ];
 const AVAIL_BRANDS = BRAND_DEFS.filter(b => ITEMS.some(it => b.re.test(norm(it.prod))));
+const PDF_BRANDS_6 = ['toro', 'nativo', 'zumuva', 'resero', 'canciller', 'estancia'];
 const DEFAULT_ERP_COLS = ['qty', 'art', 'd1', 'd2', 'd3'];
 const ERP_COL_META = {
   qty:  {lbl:'Cantidad solicitada'},
@@ -1347,7 +1360,10 @@ const S = {
   cliPct: 3,
   manual: 0,
   filtro: 'all',
-  marca: '',
+  marcas: [],
+  pdfSel: new Set(),
+  lastPdfUid: '',
+  lastVisUids: [],
   simpleView: false,
   condCollapsed: false,
   vendedor: '',
@@ -1807,10 +1823,25 @@ function buildPalletBarsHtml(t) {
 function updateDockAndSummary() {
   const t = getCartTotals();
   const hasQ = !!($('#q') && $('#q').value.trim());
-  const isDirty = t.count > 0 || S.pago !== 'net' || S.cliPct !== 0 || S.trim || S.obj || S.manual > 0 || !!S.clienteId || !!S.clienteManual || !!S.marca || S.filtro !== 'all' || hasQ;
+  const isDirty = t.count > 0 || S.pago !== 'net' || S.cliPct !== 0 || S.trim || S.obj || S.manual > 0 || !!S.clienteId || !!S.clienteManual || S.marcas.length > 0 || S.pdfSel.size > 0 || S.filtro !== 'all' || hasQ;
   $('#btn-clear').disabled = !isDirty;
   const chPed = document.querySelector('.chip[data-f="ped"]');
   if (chPed) chPed.textContent = 'En pedido (' + t.count + ')';
+  const chPdf = document.querySelector('.chip[data-f="pdf"]');
+  if (chPdf) chPdf.textContent = 'Para PDF (' + S.pdfSel.size + ')';
+  const pBtn = $('#btn-print');
+  const pLbl = $('#btn-print-lbl');
+  if (pBtn && pLbl) {
+    if (S.pdfSel.size > 0) {
+      pLbl.textContent = 'PDF (' + S.pdfSel.size + ')';
+      pBtn.classList.add('pdf-hi');
+      pBtn.title = 'Generar PDF solo con los ' + S.pdfSel.size + ' productos seleccionados';
+    } else {
+      pLbl.textContent = 'PDF';
+      pBtn.classList.remove('pdf-hi');
+      pBtn.title = 'Generar PDF con la vista filtrada actual';
+    }
+  }
 
   const pagoObj = PAGOS.find(p => p.k === S.pago) || PAGOS[0];
   $('#hdr-cond').textContent = '· ' + pagoObj.short + (S.cliPct > 0 ? ' · Cliente -' + S.cliPct + '%' : '');
@@ -1891,9 +1922,11 @@ function drawControls() {
 
   $('#in-manual').value = S.manual;
 
+  if (S.filtro === 'pdf' && S.pdfSel.size === 0) S.filtro = 'all';
   const chips = [
     ['all', 'Todos'],
     ['ped', 'En pedido (' + getCartEntries().length + ')'],
+    ...(S.pdfSel.size > 0 ? [['pdf', 'Para PDF (' + S.pdfSel.size + ')']] : []),
     ['tetra', 'Tetras'],
     ['botella', 'Botellas'],
     ['esp', 'Espumantes'],
@@ -1908,11 +1941,15 @@ function drawControls() {
   if (bBar && bChips) {
     if (AVAIL_BRANDS.length > 0) {
       bBar.hidden = false;
+      const avail6 = AVAIL_BRANDS.filter(b => PDF_BRANDS_6.includes(b.k)).map(b => b.k);
+      const isPreset6 = avail6.length > 0 && S.marcas.length === avail6.length && avail6.every(k => S.marcas.includes(k));
       bChips.innerHTML =
-        '<button type="button" class="chip' + (S.marca === '' ? ' act' : '') + '" data-b="">Todas</button>' +
+        '<button type="button" class="chip' + (S.marcas.length === 0 ? ' act' : '') + '" data-b="">Todas</button>' +
+        (avail6.length > 0 ? '<button type="button" class="chip preset' + (isPreset6 ? ' act' : '') + '" data-preset="6" title="Seleccionar Toro, Nativo, Zumuva, Resero, Canciller y Estancia Mendoza">&#9733; 6 marcas PDF</button>' : '') +
         AVAIL_BRANDS.map(b =>
-          '<button type="button" class="chip' + (S.marca === b.k ? ' act' : '') + '" data-b="' + b.k + '">' + esc(b.lbl) + '</button>'
-        ).join('');
+          '<button type="button" class="chip' + (S.marcas.includes(b.k) ? ' act' : '') + '" data-b="' + b.k + '" title="Clic o Ctrl+Clic para sumar/quitar ' + esc(b.lbl) + '">' + esc(b.lbl) + '</button>'
+        ).join('') +
+        (S.pdfSel.size > 0 ? '<button type="button" class="chip pdf-clr" data-pdf-clr="1" title="Quitar la selección manual de productos para PDF">Quitar sel. PDF (' + S.pdfSel.size + ') &times;</button>' : '');
     } else {
       bBar.hidden = true;
     }
@@ -1941,20 +1978,25 @@ function drawTable() {
   let curCat = '';
   let hasExtra = false, hasAcc = false;
 
+  const selBrands = S.marcas.length ? AVAIL_BRANDS.filter(b => S.marcas.includes(b.k)) : [];
+  const hasPdfSel = S.pdfSel.size > 0;
+  const catHasPdf = new Set();
+
   for (const r of D.rows) {
     if (r[0] === '#') { curCat = r[1]; continue; }
     const it = ITEM_MAP.get(r[0]);
     const qty = (S.cart[it.uid] && S.cart[it.uid].qty) || 0;
 
     if (S.filtro === 'ped' && qty <= 0) continue;
+    if (S.filtro === 'pdf' && !S.pdfSel.has(it.uid)) continue;
     if (S.filtro === 'tetra' && it.tipo !== 'tetra') continue;
     if (S.filtro === 'botella' && it.tipo !== 'botella') continue;
     if (S.filtro === 'esp' && !norm(it.prod).includes('espumante') && !norm(it.prod).includes('brut') && !norm(it.prod).includes('xxv')) continue;
     if (S.filtro === 'promo' && !(it.dctoTrim < 0 || it.dctoFijo < 0)) continue;
 
-    if (S.marca) {
-      const br = AVAIL_BRANDS.find(b => b.k === S.marca);
-      if (br && !br.re.test(norm(it.prod))) continue;
+    if (selBrands.length) {
+      const pn = norm(it.prod);
+      if (!selBrands.some(br => br.re.test(pn))) continue;
     }
 
     if (qTokens.length) {
@@ -1963,19 +2005,25 @@ function drawTable() {
     }
 
     const v = calc(it);
-    if (v.dExtra > 0) hasExtra = true;
-    if (v.dAcc && v.dAcc > 0) hasAcc = true;
+    const inPdf = !hasPdfSel || S.pdfSel.has(it.uid);
+    if (inPdf) {
+      if (v.dExtra > 0) hasExtra = true;
+      if (v.dAcc && v.dAcc > 0) hasAcc = true;
+      if (curCat) catHasPdf.add(curCat);
+    }
     visRows.push({cat: curCat, it, qty, v});
   }
 
+  S.lastVisUids = visRows.map(x => x.it.uid);
   const cExtra = hasExtra ? '' : 'np-empty';
   const cObj   = S.obj ? '' : 'np-empty';
   const cCli   = S.cliPct > 0 ? '' : 'np-empty';
   const cAcc   = hasAcc ? '' : 'np-empty';
+  const thOrdLbl = '<span class="th-pdf-wrap"><input type="checkbox" class="pdf-chk" id="chk-pdf-all" title="Marcar o desmarcar todos los productos visibles para armar tu PDF (también podés usar Ctrl+Clic en cualquier fila)"><span>Pedido</span></span>';
 
   const cols = S.simpleView
     ? [
-        {t:'Pedido', c:'np'},
+        {t:thOrdLbl, c:'np'},
         {t:'Cód.'},
         {t:'Producto', al:'left'},
         {t:'Dcto. total'},
@@ -1984,7 +2032,7 @@ function drawTable() {
         {t:'Sug. Púb.', al:'right'}
       ]
     : [
-        {t:'Pedido', c:'np'},
+        {t:thOrdLbl, c:'np'},
         {t:'Cód.'},
         {t:'Producto', al:'left'},
         {t:'Px. Lista', al:'right'},
@@ -2007,14 +2055,20 @@ function drawTable() {
 
   for (const {cat, it, qty, v} of visRows) {
     if (cat && cat !== lastCat) {
-      html += '<tr class="c"><td colspan="' + cols.length + '">' + esc(cat) + '</td></tr>';
+      const catOut = hasPdfSel && !catHasPdf.has(cat) ? ' np-pdf-out' : '';
+      html += '<tr class="c' + catOut + '"><td colspan="' + cols.length + '">' + esc(cat) + '</td></tr>';
       lastCat = cat;
       zi = 0;
     }
 
+    const isPdfSel = S.pdfSel.has(it.uid);
+    const pdfOutCls = (hasPdfSel && !isPdfSel) ? ' np-pdf-out' : '';
+    const rowCls = (zi++ % 2 ? 'z' : '') + (qty > 0 ? ' on' : '') + (isPdfSel ? ' pdf-on' : '') + pdfOutCls;
+
     const halfP = Math.round(it.bPal / 2);
     const ordHtml =
       '<div class="ord-btns">' +
+        '<input type="checkbox" class="pdf-chk" data-pdf-uid="' + it.uid + '"' + (isPdfSel ? ' checked' : '') + ' title="Incluir en PDF (o Ctrl+Clic en la fila)">' +
         '<button type="button" class="qb" data-act="base" title="Sumar 1 base (' + it.bBase + ' bultos)">+Base</button>' +
         '<button type="button" class="qb" data-act="half" title="Sumar medio pallet (' + halfP + ' bultos)">+½P</button>' +
         '<button type="button" class="qb" data-act="pal" title="Sumar 1 pallet (' + it.bPal + ' bultos)">+1P</button>' +
@@ -2035,7 +2089,7 @@ function drawTable() {
       const dTotHtml = dTot > 0.0005
         ? '<span class="dcto-tot-pill" title="' + esc(tipParts.join(' · ') || 'Descuento efectivo') + '">' + pc(-dTot) + '</span>'
         : '<span style="color:var(--mut)">—</span>';
-      html += '<tr data-uid="' + it.uid + '" class="' + (zi++ % 2 ? 'z' : '') + (qty > 0 ? ' on' : '') + '">' +
+      html += '<tr data-uid="' + it.uid + '" class="' + rowCls.trim() + '">' +
         '<td class="ord-cell np">' + ordHtml + '</td>' +
         '<td class="cod" data-l="Cód.">' + it.cod + '</td>' +
         '<td class="prod"><div class="p-name">' + esc(it.prod) + '</div><div class="p-meta">' + it.bPal + ' bultos/pallet · Lista ' + fm(it.precio) + '</div></td>' +
@@ -2054,7 +2108,7 @@ function drawTable() {
 
     const clsOf = (isOn, emptyCls) => [isOn ? 'g' : '', emptyCls].filter(Boolean).join(' ');
 
-    html += '<tr data-uid="' + it.uid + '" class="' + (zi++ % 2 ? 'z' : '') + (qty > 0 ? ' on' : '') + '">' +
+    html += '<tr data-uid="' + it.uid + '" class="' + rowCls.trim() + '">' +
       '<td class="ord-cell np">' + ordHtml + '</td>' +
       '<td class="cod" data-l="Cód.">' + it.cod + '</td>' +
       '<td class="prod"><div class="p-name">' + esc(it.prod) + '</div><div class="p-meta">' + it.bPal + ' bultos/pallet</div></td>' +
@@ -2073,6 +2127,12 @@ function drawTable() {
   }
 
   $('#tb').innerHTML = html || '<tr><td colspan="' + cols.length + '" style="padding:26px;color:var(--mut)">No hay productos para ese filtro o búsqueda.</td></tr>';
+  const chkAll = $('#chk-pdf-all');
+  if (chkAll) {
+    const selVisCnt = S.lastVisUids.filter(u => S.pdfSel.has(u)).length;
+    chkAll.checked = S.lastVisUids.length > 0 && selVisCnt === S.lastVisUids.length;
+    chkAll.indeterminate = selVisCnt > 0 && selVisCnt < S.lastVisUids.length;
+  }
   updateDockAndSummary();
   renderRulesProgress();
 }
@@ -2276,7 +2336,12 @@ function getActiveDiscountCols(itemsList) {
 function exportFullExcel() {
   if (typeof XLSX === 'undefined') { toast('Necesitás conexión a internet para exportar .xlsx'); return; }
   const pagoObj = PAGOS.find(p => p.k === S.pago) || PAGOS[0];
-  const dCols = getActiveDiscountCols(ITEMS);
+  const exportUids = S.pdfSel.size > 0
+    ? new Set(S.pdfSel)
+    : (S.marcas.length > 0 || S.filtro !== 'all' || ($('#q') && $('#q').value.trim()) ? new Set(S.lastVisUids) : null);
+  const expItems = exportUids ? ITEMS.filter(it => exportUids.has(it.uid)) : ITEMS;
+  if (!expItems.length) { toast('No hay productos seleccionados para exportar'); return; }
+  const dCols = getActiveDiscountCols(expItems);
   const hdrs = [
     'Cód. Rápido','Producto','Bultos/Pallet','Px. Lista',
     ...dCols.map(c => c.lbl),
@@ -2288,9 +2353,12 @@ function exportFullExcel() {
     [],
     hdrs
   ];
+  let pendCat = '';
   for (const r of D.rows) {
-    if (r[0] === '#') { aoa.push([r[1]]); continue; }
+    if (r[0] === '#') { pendCat = r[1]; continue; }
     const it = ITEM_MAP.get(r[0]);
+    if (exportUids && !exportUids.has(it.uid)) continue;
+    if (pendCat) { aoa.push([pendCat]); pendCat = ''; }
     const v = calc(it);
     aoa.push([
       it.cod, it.prod, it.bPal, it.precio,
@@ -3030,14 +3098,79 @@ $('#chips').onclick = e => {
   drawTable();
 };
 
+function togglePdfSel(uid, opts = {}) {
+  const { shift = false, force } = opts;
+  const wantAdd = force !== undefined ? !!force : !S.pdfSel.has(uid);
+  if (shift && S.lastPdfUid && S.lastVisUids.length) {
+    const a = S.lastVisUids.indexOf(S.lastPdfUid);
+    const b = S.lastVisUids.indexOf(uid);
+    if (a >= 0 && b >= 0) {
+      const [lo, hi] = a <= b ? [a, b] : [b, a];
+      for (let i = lo; i <= hi; i++) {
+        if (wantAdd) S.pdfSel.add(S.lastVisUids[i]);
+        else S.pdfSel.delete(S.lastVisUids[i]);
+      }
+      S.lastPdfUid = uid;
+      drawControls();
+      drawTable();
+      return;
+    }
+  }
+  if (wantAdd) S.pdfSel.add(uid);
+  else S.pdfSel.delete(uid);
+  S.lastPdfUid = uid;
+  drawControls();
+  drawTable();
+}
+
 $('#brand-chips').onclick = e => {
+  const clr = e.target.closest('.chip[data-pdf-clr]');
+  if (clr) {
+    S.pdfSel.clear();
+    S.lastPdfUid = '';
+    if (S.filtro === 'pdf') S.filtro = 'all';
+    drawControls();
+    drawTable();
+    toast('Selección manual de PDF limpiada');
+    return;
+  }
+  const pre = e.target.closest('.chip[data-preset="6"]');
+  if (pre) {
+    const avail6 = AVAIL_BRANDS.filter(b => PDF_BRANDS_6.includes(b.k)).map(b => b.k);
+    const isSame = S.marcas.length === avail6.length && avail6.every(k => S.marcas.includes(k));
+    S.marcas = isSame ? [] : avail6;
+    drawControls();
+    drawTable();
+    if (!isSame) toast('6 marcas activas: Toro, Nativo, Zumuva, Resero, Canciller y Estancia Mendoza');
+    return;
+  }
   const c = e.target.closest('.chip[data-b]');
   if (!c) return;
   const val = c.dataset.b;
-  S.marca = (S.marca === val && val !== '') ? '' : val;
+  if (val === '') {
+    S.marcas = [];
+  } else {
+    const idx = S.marcas.indexOf(val);
+    if (idx >= 0) S.marcas.splice(idx, 1);
+    else S.marcas.push(val);
+  }
   drawControls();
   drawTable();
 };
+
+$('#th').addEventListener('change', e => {
+  const all = e.target && e.target.id === 'chk-pdf-all' ? e.target : null;
+  if (!all) return;
+  if (all.checked) {
+    S.lastVisUids.forEach(u => S.pdfSel.add(u));
+    toast(S.pdfSel.size + ' productos seleccionados para PDF');
+  } else {
+    S.lastVisUids.forEach(u => S.pdfSel.delete(u));
+    if (S.filtro === 'pdf' && S.pdfSel.size === 0) S.filtro = 'all';
+  }
+  drawControls();
+  drawTable();
+});
 
 $('#btn-ws-tog').onclick = () => {
   S.condCollapsed = !S.condCollapsed;
@@ -3055,15 +3188,30 @@ $('#btn-view-mode').onclick = () => {
 };
 
 $('#tb').onclick = e => {
+  const chk = e.target.closest('.pdf-chk[data-pdf-uid]');
+  if (chk) {
+    togglePdfSel(chk.dataset.pdfUid, { shift: e.shiftKey, force: chk.checked });
+    return;
+  }
   const b = e.target.closest('button[data-act]');
-  if (!b) return;
-  const uid = b.closest('tr').dataset.uid;
-  const it = ITEM_MAP.get(uid);
-  const act = b.dataset.act;
-  if (act === 'base') addQty(uid, it.bBase);
-  else if (act === 'half') addQty(uid, Math.round(it.bPal / 2));
-  else if (act === 'pal') addQty(uid, it.bPal);
-  else if (act === 'clr') setQty(uid, 0);
+  if (b) {
+    const uid = b.closest('tr').dataset.uid;
+    const it = ITEM_MAP.get(uid);
+    const act = b.dataset.act;
+    if (act === 'base') addQty(uid, it.bBase);
+    else if (act === 'half') addQty(uid, Math.round(it.bPal / 2));
+    else if (act === 'pal') addQty(uid, it.bPal);
+    else if (act === 'clr') setQty(uid, 0);
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest('input,button,a')) {
+    const tr = e.target.closest('tr[data-uid]');
+    if (tr) {
+      e.preventDefault();
+      try { window.getSelection().removeAllRanges(); } catch(err){}
+      togglePdfSel(tr.dataset.uid, { shift: e.shiftKey });
+    }
+  }
 };
 
 $('#tb').addEventListener('focusin', e => {
@@ -3311,7 +3459,9 @@ $('#btn-clear').onclick = () => {
   S.obj = false;
   S.manual = 0;
   S.filtro = 'all';
-  S.marca = '';
+  S.marcas = [];
+  S.pdfSel.clear();
+  S.lastPdfUid = '';
   S.gDcto = ['', '', ''];
   S.gDctoManual2 = false;
   if ($('#cli-search')) $('#cli-search').value = '';
@@ -3322,7 +3472,25 @@ $('#btn-clear').onclick = () => {
 };
 
 $('#btn-ex-all').onclick = exportFullExcel;
-$('#btn-print').onclick = () => window.print();
+$('#btn-print').onclick = () => {
+  if (S.pdfSel.size > 0) {
+    const visSelCnt = S.lastVisUids.filter(u => S.pdfSel.has(u)).length;
+    if (visSelCnt < S.pdfSel.size) {
+      const prevF = S.filtro, prevM = [...S.marcas], prevQ = $('#q') ? $('#q').value : '';
+      S.filtro = 'pdf'; S.marcas = []; if ($('#q')) $('#q').value = '';
+      drawControls(); drawTable();
+      const restore = () => {
+        window.removeEventListener('afterprint', restore);
+        S.filtro = prevF; S.marcas = prevM; if ($('#q')) $('#q').value = prevQ;
+        drawControls(); drawTable();
+      };
+      window.addEventListener('afterprint', restore);
+      window.print();
+      return;
+    }
+  }
+  window.print();
+};
 $('#btn-quote-open').onclick = openQuoteModal;
 
 // Dock, Quote & Order modals
