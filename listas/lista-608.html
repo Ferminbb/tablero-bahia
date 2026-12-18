@@ -1777,7 +1777,9 @@ function buildPalletBarsHtml(t) {
 
 function updateDockAndSummary() {
   const t = getCartTotals();
-  $('#btn-clear').disabled = t.count === 0;
+  const hasQ = !!($('#q') && $('#q').value.trim());
+  const isDirty = t.count > 0 || S.pago !== 'net' || S.cliPct !== 0 || S.trim || S.obj || S.manual > 0 || !!S.clienteId || !!S.clienteManual || !!S.marca || S.filtro !== 'all' || hasQ;
+  $('#btn-clear').disabled = !isDirty;
   const chPed = document.querySelector('.chip[data-f="ped"]');
   if (chPed) chPed.textContent = 'En pedido (' + t.count + ')';
 
@@ -3245,13 +3247,27 @@ $('#hist-list').onclick = e => {
 };
 
 $('#btn-clear').onclick = () => {
-  if (!confirm('¿Vaciar el pedido actual?')) return;
   const hadItems = getCartEntries().length > 0;
+  if (hadItems && !confirm('¿Limpiar el pedido y reiniciar todos los descuentos y cliente a 0?')) return;
   if (hadItems) saveCurrentOrder({autoDraft:true, silent:true});
   S.cart = {};
+  S.clienteId = '';
+  S.bocaId = '';
+  S.clienteManual = '';
+  S.pago = 'net';
+  S.cliPct = 0;
+  S.trim = false;
+  S.obj = false;
+  S.manual = 0;
+  S.filtro = 'all';
+  S.marca = '';
+  S.gDcto = ['', '', ''];
+  S.gDctoManual2 = false;
+  if ($('#cli-search')) $('#cli-search').value = '';
+  if ($('#q')) $('#q').value = '';
   save();
-  drawTable();
-  toast(hadItems ? 'Pedido vaciado (borrador guardado en Historial)' : 'Pedido vaciado');
+  drawAll();
+  toast(hadItems ? 'Todo reiniciado a 0 (borrador guardado en Historial)' : 'Descuentos y cliente reiniciados a 0');
 };
 
 $('#btn-ex-all').onclick = exportFullExcel;
