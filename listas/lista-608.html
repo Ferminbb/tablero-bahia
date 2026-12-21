@@ -695,6 +695,10 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
         <svg class="ic" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
         <span id="btn-print-lbl">PDF</span>
       </button>
+      <button type="button" id="btn-img-list" class="hdr-btn" title="Exportar como imagen PNG los productos seleccionados para enviar por WhatsApp">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <span id="btn-img-lbl">Imagen</span>
+      </button>
       <a href="index.html" class="hdr-btn">&larr; Listas</a>
       <a href="#" id="lnk-other" class="hdr-btn">Otra zona</a>
       <a href="../" class="hdr-btn" title="Ir al Tablero Comercial de la Sucursal">Tablero &rarr;</a>
@@ -1071,6 +1075,40 @@ td.pub{background:var(--pub-bg);color:var(--pub-fg);font-weight:700}
         <button type="button" class="btn" id="btn-q-copy-txt">Copiar texto</button>
         <button type="button" class="btn" id="btn-q-dl-png">Descargar PNG</button>
         <button type="button" class="btn pri" id="btn-q-copy-img">Copiar imagen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Exportar Lista Seleccionada como Imagen PNG -->
+<div class="modal-bg" id="m-list-img" role="dialog" aria-modal="true">
+  <div class="modal" style="max-width:1020px">
+    <div class="modal-hd">
+      <h2>Lista como imagen · Para WhatsApp</h2>
+      <button type="button" data-close="m-list-img" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal-bd">
+      <div class="q-bar">
+        <div class="q-opts">
+          <label><input type="checkbox" id="li-opt-simple"> Vista simple (dcto. total)</label>
+          <label><input type="checkbox" id="li-opt-neto" checked> Mostrar Px. Neto</label>
+          <label><input type="checkbox" id="li-opt-pub" checked> Mostrar Sug. Público u.</label>
+          <label><input type="checkbox" id="li-opt-cat" checked> Agrupar por categoría</label>
+        </div>
+        <span id="li-meta-cnt" style="color:var(--mut);font-size:12px"></span>
+      </div>
+      <div class="q-stage" id="li-stage" style="text-align:center;max-height:62vh;overflow:auto">
+        <img id="li-preview-img" alt="Vista previa de lista de precios" style="max-width:100%;height:auto;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.14);background:#fff">
+      </div>
+    </div>
+    <div class="modal-ft">
+      <div style="display:flex;flex-wrap:wrap;gap:7px">
+        <button type="button" class="btn" data-close="m-list-img">Cerrar</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:7px">
+        <button type="button" class="btn" id="btn-li-copy-txt">Copiar texto</button>
+        <button type="button" class="btn" id="btn-li-dl-png">Descargar PNG</button>
+        <button type="button" class="btn pri" id="btn-li-copy-img">Copiar imagen</button>
       </div>
     </div>
   </div>
@@ -1831,6 +1869,8 @@ function updateDockAndSummary() {
   if (chPdf) chPdf.textContent = 'Para PDF (' + S.pdfSel.size + ')';
   const pBtn = $('#btn-print');
   const pLbl = $('#btn-print-lbl');
+  const iBtn = $('#btn-img-list');
+  const iLbl = $('#btn-img-lbl');
   if (pBtn && pLbl) {
     if (S.pdfSel.size > 0) {
       pLbl.textContent = 'PDF (' + S.pdfSel.size + ')';
@@ -1840,6 +1880,17 @@ function updateDockAndSummary() {
       pLbl.textContent = 'PDF';
       pBtn.classList.remove('pdf-hi');
       pBtn.title = 'Generar PDF con la vista filtrada actual';
+    }
+  }
+  if (iBtn && iLbl) {
+    if (S.pdfSel.size > 0) {
+      iLbl.textContent = 'Imagen (' + S.pdfSel.size + ')';
+      iBtn.classList.add('pdf-hi');
+      iBtn.title = 'Exportar como imagen PNG los ' + S.pdfSel.size + ' productos seleccionados';
+    } else {
+      iLbl.textContent = 'Imagen';
+      iBtn.classList.remove('pdf-hi');
+      iBtn.title = 'Exportar como imagen PNG los productos visibles actuales';
     }
   }
 
@@ -2884,6 +2935,371 @@ async function copyQuoteImage() {
   }, 'image/png');
 }
 
+// ---------- EXPORTAR LISTA SELECCIONADA COMO IMAGEN PNG ----------
+function getSelectedListEntries() {
+  const uids = S.pdfSel.size > 0
+    ? new Set(S.pdfSel)
+    : new Set(S.lastVisUids || []);
+  const out = [];
+  let curCat = '';
+  for (const r of D.rows) {
+    if (r[0] === '#') { curCat = r[1]; continue; }
+    if (!uids.has(r[0])) continue;
+    const it = ITEM_MAP.get(r[0]);
+    if (it) out.push({ cat: curCat, it, v: calc(it) });
+  }
+  return out;
+}
+
+function buildListImageCanvas() {
+  const entries = getSelectedListEntries();
+  if (!entries.length) { toast('No hay productos seleccionados o visibles para generar la imagen'); return null; }
+
+  const isSimple = $('#li-opt-simple') ? $('#li-opt-simple').checked : !!S.simpleView;
+  const showNeto = $('#li-opt-neto') ? $('#li-opt-neto').checked : true;
+  const showPub  = $('#li-opt-pub')  ? $('#li-opt-pub').checked  : true;
+  const showCat  = $('#li-opt-cat')  ? $('#li-opt-cat').checked  : true;
+
+  const cl = getSelectedClient();
+  const cliNombre = cl ? cl.nombre : (S.clienteManual || '');
+  const cliLoc = cl ? formatClientLoc(cl) : '';
+  const hoy = new Date().toLocaleDateString(AR);
+  const pills = getQuoteConditions();
+
+  const anyDiscount = entries.some(({it, v}) => {
+    const {tags, eff} = getDiscountTags(it, v);
+    return tags.length > 0 || eff > 0.0005;
+  });
+
+  const W = 940;
+  const S2 = entries.length > 75 ? 1.5 : 2;
+  const pad = 24;
+  const tmp = document.createElement('canvas').getContext('2d');
+
+  // Columnas dinámicas sin columnas vacías
+  const cols = [];
+  let rx = W - pad;
+  const addColR = (k, lbl, w) => { cols.unshift({k, lbl, x: rx, w, align:'right'}); rx -= w; };
+  if (showPub) addColR('pub', 'Sug. Púb. u.', 102);
+  addColR('iva', 'Px. c/IVA', 118);
+  if (showNeto) addColR('neto', 'Px. Neto', 108);
+  const dctoW = anyDiscount ? (isSimple ? 104 : 188) : 0;
+  if (anyDiscount) {
+    cols.unshift({k:'dcto', lbl:(isSimple ? 'Dcto. total' : 'Descuentos'), x: rx - dctoW/2, left: rx - dctoW, w: dctoW, align:'center'});
+    rx -= dctoW;
+  }
+  if (!isSimple && anyDiscount) addColR('lista', 'Px. Lista', 104);
+  const prodW = rx - pad - 10;
+  cols.unshift({k:'prod', lbl:'Producto', x: pad, w: prodW, align:'left'});
+
+  // Pre-medir filas y categorías
+  const blocks = [];
+  let lastCat = '';
+  for (const {cat, it, v} of entries) {
+    if (showCat && cat && cat !== lastCat) {
+      blocks.push({ isCat: true, cat, h: 30 });
+      lastCat = cat;
+    }
+    const {tags, eff} = getDiscountTags(it, v);
+    const dispTags = isSimple ? (eff > 0.0005 ? [pc(-eff)] : []) : tags;
+    tmp.font = '600 13.5px Inter, Segoe UI, sans-serif';
+    const nameLines = wrapLines(tmp, it.prod, prodW - 6);
+    tmp.font = '700 10.5px Inter, Segoe UI, sans-serif';
+    const tagRows = [];
+    if (anyDiscount) {
+      let curRow = [], curW = 0;
+      for (const tg of dispTags) {
+        const tw = tmp.measureText(tg).width + 14;
+        if (curW + tw > dctoW - 10 && curRow.length) { tagRows.push(curRow); curRow = [{tg, tw}]; curW = tw + 4; }
+        else { curRow.push({tg, tw}); curW += tw + 4; }
+      }
+      if (curRow.length) tagRows.push(curRow);
+    }
+    const hasEff = anyDiscount && !isSimple && eff > 0.001 && tags.length > 1;
+    const hProd = nameLines.length * 17 + 22;
+    const hTags = anyDiscount ? (Math.max(22, tagRows.length * 22 + (hasEff ? 15 : 0)) + 12) : 0;
+    blocks.push({ isCat: false, it, v, tagRows, hasEff, eff, nameLines, h: Math.max(48, hProd, hTags) });
+  }
+
+  // Medir franja de condiciones (puede ir en 2 líneas si hay muchos pills + cliente)
+  tmp.font = '600 11px Inter, Segoe UI, sans-serif';
+  const pillsW = pills.reduce((a, p) => a + tmp.measureText(p).width + 22, 0);
+  const cliCanvasTxt = cliNombre
+    ? ('Cliente: ' + cliNombre + (cliLoc ? ' · ' + cliLoc : ''))
+    : ('Selección de productos · ' + entries.length + (entries.length === 1 ? ' artículo' : ' artículos'));
+  tmp.font = '600 12.5px Inter, Segoe UI, sans-serif';
+  const cliW = tmp.measureText(cliCanvasTxt).width;
+  const twoLineMeta = (cliW + pillsW + pad * 2 + 20) > W;
+
+  const hdH = 74;
+  const metaH = twoLineMeta ? 68 : 44;
+  const thH = 34;
+  const bodyH = blocks.reduce((a, b) => a + b.h, 0);
+  const ftH = 44;
+  const H = hdH + metaH + thH + bodyH + ftH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W * S2);
+  canvas.height = Math.round(H * S2);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(S2, S2);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Header
+  ctx.fillStyle = '#4f0e24';
+  ctx.fillRect(0, 0, W, hdH);
+  ctx.fillStyle = '#6e1733';
+  ctx.fillRect(0, hdH - 3, W, 3);
+
+  ctx.fillStyle = '#e6c496';
+  ctx.font = '700 11px Inter, Segoe UI, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('FECOVITA', pad, 26);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '600 22px Georgia, serif';
+  ctx.fillText('Lista de Precios · Lista ' + (D.listaNum || '601'), pad, 53);
+
+  ctx.textAlign = 'right';
+  ctx.font = '500 12px Inter, Segoe UI, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.fillText('Vigencia ' + D.vig, W - pad, 31);
+  ctx.fillText('Fecha ' + hoy, W - pad, 50);
+
+  // Meta strip
+  let y = hdH;
+  ctx.fillStyle = '#faf4f6';
+  ctx.fillRect(0, y, W, metaH);
+  ctx.fillStyle = '#e6dce0';
+  ctx.fillRect(0, y + metaH - 1, W, 1);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#4a3f44';
+  ctx.font = '600 12.5px Inter, Segoe UI, sans-serif';
+  ctx.fillText(cliCanvasTxt, pad, y + (twoLineMeta ? 23 : 26));
+
+  ctx.font = '600 11px Inter, Segoe UI, sans-serif';
+  if (twoLineMeta) {
+    let lx = pad;
+    const py = y + 36;
+    for (const pl of pills) {
+      const pw = ctx.measureText(pl).width + 16;
+      if (lx + pw > W - pad) break;
+      drawRoundedRect(ctx, lx, py, pw, 22, 4);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = '#dfb8c5'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#571128';
+      ctx.textAlign = 'center';
+      ctx.fillText(pl, lx + pw / 2, py + 14.5);
+      lx += pw + 6;
+    }
+  } else {
+    let px = W - pad;
+    for (let i = pills.length - 1; i >= 0; i--) {
+      const pw = ctx.measureText(pills[i]).width + 16;
+      px -= pw;
+      drawRoundedRect(ctx, px, y + 11, pw, 22, 4);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = '#dfb8c5'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#571128';
+      ctx.textAlign = 'center';
+      ctx.fillText(pills[i], px + pw / 2, y + 25.5);
+      px -= 6;
+    }
+  }
+
+  // Table header
+  y += metaH;
+  ctx.fillStyle = '#6e1733';
+  ctx.fillRect(0, y, W, thH);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
+  for (const col of cols) {
+    ctx.textAlign = col.align;
+    ctx.fillText(col.lbl, col.align === 'right' ? col.x - 6 : col.x, y + 21);
+  }
+
+  // Rows & Categories
+  y += thH;
+  let zi = 0;
+  for (const blk of blocks) {
+    if (blk.isCat) {
+      ctx.fillStyle = '#721a37';
+      ctx.fillRect(0, y, W, blk.h);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 12px Inter, Segoe UI, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(blk.cat, pad, y + 19.5);
+      y += blk.h;
+      zi = 0;
+      continue;
+    }
+
+    const {it, v, tagRows, hasEff, eff, nameLines, h} = blk;
+    ctx.fillStyle = zi++ % 2 === 1 ? '#fcf8f9' : '#ffffff';
+    ctx.fillRect(0, y, W, h);
+
+    const ivaCol = cols.find(x => x.k === 'iva');
+    if (ivaCol) { ctx.fillStyle = '#fbf5f7'; ctx.fillRect(ivaCol.x - ivaCol.w, y, ivaCol.w, h); }
+    const pubCol = cols.find(x => x.k === 'pub');
+    if (pubCol) { ctx.fillStyle = '#f4e8ec'; ctx.fillRect(pubCol.x - pubCol.w, y, pubCol.w, h); }
+
+    ctx.fillStyle = '#ece3e6';
+    ctx.fillRect(0, y + h - 1, W, 1);
+
+    const midY = y + h / 2 + 4.5;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1f191c';
+    ctx.font = '600 13.5px Inter, Segoe UI, sans-serif';
+    const textTop = y + (h - (nameLines.length * 17 + 15)) / 2 + 13;
+    nameLines.forEach((ln, li) => ctx.fillText(ln, pad, textTop + li * 17));
+    ctx.fillStyle = '#73666c';
+    ctx.font = '500 11px Inter, Segoe UI, sans-serif';
+    ctx.fillText('Cód. ' + it.cod + ' · ' + it.bPal + ' bultos/pallet', pad, textTop + nameLines.length * 17 + 1);
+
+    for (const col of cols) {
+      if (col.k === 'prod' || col.k === 'dcto') continue;
+      ctx.textAlign = 'right';
+      const tx = col.x - 6;
+      if (col.k === 'lista') { ctx.font = '500 12.5px Inter, Segoe UI, sans-serif'; ctx.fillStyle = '#73666c'; ctx.fillText(fm(it.precio), tx, midY); }
+      else if (col.k === 'neto') { ctx.font = '600 13px Inter, Segoe UI, sans-serif'; ctx.fillStyle = '#1f191c'; ctx.fillText(fm(v.neto), tx, midY); }
+      else if (col.k === 'iva') { ctx.font = '800 14px Inter, Segoe UI, sans-serif'; ctx.fillStyle = '#6e1733'; ctx.fillText(fm(v.iva), tx, midY); }
+      else if (col.k === 'pub') { ctx.font = '700 13px Inter, Segoe UI, sans-serif'; ctx.fillStyle = '#4f0e24'; ctx.fillText(fm(v.pub), tx, midY); }
+    }
+
+    if (anyDiscount) {
+      const dCol = cols.find(x => x.k === 'dcto');
+      if (tagRows.length) {
+        const totalTagH = tagRows.length * 22 + (hasEff ? 14 : 0);
+        let ty = y + (h - totalTagH) / 2;
+        ctx.font = '700 10.5px Inter, Segoe UI, sans-serif';
+        for (const row of tagRows) {
+          const rowW = row.reduce((a, b) => a + b.tw, 0) + (row.length - 1) * 4;
+          let tx = dCol.x - rowW / 2;
+          for (const item of row) {
+            drawRoundedRect(ctx, tx, ty, item.tw, 18, 4);
+            ctx.fillStyle = '#e8f6ee'; ctx.fill();
+            ctx.strokeStyle = '#bce0ca'; ctx.lineWidth = 1; ctx.stroke();
+            ctx.fillStyle = '#146c3b';
+            ctx.textAlign = 'center';
+            ctx.fillText(item.tg, tx + item.tw / 2, ty + 12.5);
+            tx += item.tw + 4;
+          }
+          ty += 22;
+        }
+        if (hasEff) {
+          ctx.fillStyle = '#146c3b';
+          ctx.font = '600 10.5px Inter, Segoe UI, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Total -' + (eff * 100).toLocaleString(AR, {minimumFractionDigits:1, maximumFractionDigits:1}) + '%', dCol.x, ty + 10);
+        }
+      } else {
+        ctx.fillStyle = '#9a8e94';
+        ctx.font = '500 12px Inter, Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('—', dCol.x, midY);
+      }
+    }
+
+    y += h;
+  }
+
+  // Footer
+  ctx.fillStyle = '#faf4f6';
+  ctx.fillRect(0, y, W, ftH);
+  ctx.fillStyle = '#dfb8c5';
+  ctx.fillRect(0, y, W, 2);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#4a3f44';
+  ctx.font = '600 12px Inter, Segoe UI, sans-serif';
+  ctx.fillText(entries.length + (entries.length === 1 ? ' producto seleccionado' : ' productos seleccionados') + '  ·  Lista ' + (D.listaNum || '601'), pad, y + 26);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#73666c';
+  ctx.font = '500 11.5px Inter, Segoe UI, sans-serif';
+  ctx.fillText('Precios por bulto (Sug. Púb. por unidad) · Vigencia ' + D.vig, W - pad, y + 26);
+
+  return canvas;
+}
+
+function buildSelectedListWhatsAppText() {
+  const entries = getSelectedListEntries();
+  if (!entries.length) return '';
+  const cl = getSelectedClient();
+  const cliNombre = cl ? cl.nombre : (S.clienteManual || '');
+  const showNeto = $('#li-opt-neto') ? $('#li-opt-neto').checked : true;
+  const showPub  = $('#li-opt-pub')  ? $('#li-opt-pub').checked  : true;
+  const lines = [
+    '*FECOVITA · Lista ' + (D.listaNum || '601') + '* (Vigencia ' + D.vig + ')',
+    ...(cliNombre ? ['Cliente: ' + cliNombre] : []),
+    'Condiciones: ' + getQuoteConditions().join(' · '),
+    ''
+  ];
+  for (const {it, v} of entries) {
+    const parts = ['*' + fm(v.iva) + ' c/IVA*'];
+    if (showNeto) parts.push('Neto ' + fm(v.neto));
+    if (showPub) parts.push('Sug. Púb. ' + fm(v.pub));
+    lines.push('• ' + it.prod + ' (Cód. ' + it.cod + '): ' + parts.join(' · '));
+  }
+  return lines.join('\n');
+}
+
+function renderListImageModal() {
+  const entries = getSelectedListEntries();
+  const meta = $('#li-meta-cnt');
+  if (meta) {
+    meta.textContent = entries.length + (entries.length === 1 ? ' artículo' : ' artículos') + (S.pdfSel.size > 0 ? ' (selección manual)' : ' (vista filtrada)');
+  }
+  const c = buildListImageCanvas();
+  const img = $('#li-preview-img');
+  if (c && img) {
+    img.src = c.toDataURL('image/png');
+  }
+}
+
+function openListImageModal() {
+  const entries = getSelectedListEntries();
+  if (!entries.length) { toast('Seleccioná o filtrá al menos un producto'); return; }
+  const chkSimple = $('#li-opt-simple');
+  if (chkSimple) chkSimple.checked = !!S.simpleView;
+  renderListImageModal();
+  $('#m-list-img').classList.add('open');
+}
+
+function downloadListImage() {
+  const c = buildListImageCanvas();
+  if (!c) return;
+  c.toBlob(blob => {
+    const dt = new Date().toISOString().slice(0, 10);
+    const cl = getSelectedClient();
+    const cliLbl = cl ? cl.nombre : (S.clienteManual || '');
+    const cliSlug = cliLbl ? '-' + norm(cliLbl).replace(/[^a-z0-9]+/g, '-').slice(0, 24).replace(/^-|-$/g, '') : '';
+    downloadBlob(blob, 'lista-' + (D.listaNum || '601') + cliSlug + '-' + dt + '.png');
+    toast('Imagen PNG de lista descargada');
+  }, 'image/png');
+}
+
+async function copyListImage() {
+  const c = buildListImageCanvas();
+  if (!c) return;
+  c.toBlob(async blob => {
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+        toast('Imagen copiada · pegá con Ctrl+V en WhatsApp');
+        return;
+      }
+    } catch(e) {}
+    const dt = new Date().toISOString().slice(0, 10);
+    downloadBlob(blob, 'lista-' + (D.listaNum || '601') + '-' + dt + '.png');
+    toast('Tu navegador bloqueó copiar imagen · se descargó el PNG');
+  }, 'image/png');
+}
+
 // ---------- PARSER WHATSAPP ----------
 const ABBR = {
   tto:'tinto', bco:'blanco', rdo:'rosado', ros:'rosado', dul:'dulce',
@@ -3491,6 +3907,14 @@ $('#btn-print').onclick = () => {
   }
   window.print();
 };
+$('#btn-img-list').onclick = openListImageModal;
+['li-opt-simple','li-opt-neto','li-opt-pub','li-opt-cat'].forEach(id => {
+  const el = $('#' + id);
+  if (el) el.onchange = renderListImageModal;
+});
+$('#btn-li-dl-png').onclick = downloadListImage;
+$('#btn-li-copy-img').onclick = copyListImage;
+$('#btn-li-copy-txt').onclick = () => copyText(buildSelectedListWhatsAppText(), 'Lista copiada como texto para WhatsApp');
 $('#btn-quote-open').onclick = openQuoteModal;
 
 // Dock, Quote & Order modals
