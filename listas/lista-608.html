@@ -1329,12 +1329,12 @@ const COD_MAP = new Map(ITEMS.map(it => [String(it.cod), it]));
 
 const BRAND_DEFS = [
   {k:'toro',      lbl:'Toro',             re:/\btoro\b/},
-  {k:'nativo',    lbl:'Nativo',           re:/\bnativo\b/},
-  {k:'zumuva',    lbl:'Zumuva',           re:/\bzumuva\b/},
   {k:'resero',    lbl:'Resero',           re:/\bresero\b/},
   {k:'canciller', lbl:'Canciller',        re:/\bcanciller\b/},
   {k:'estancia',  lbl:'Estancia Mendoza', re:/estancia\s*mendoza/},
   {k:'dilema',    lbl:'Dilema',           re:/\bdilema\b/},
+  {k:'nativo',    lbl:'Nativo',           re:/\bnativo\b/},
+  {k:'zumuva',    lbl:'Zumuva',           re:/\bzumuva\b/},
   {k:'arizu',     lbl:'Arizu',            re:/\barizu\b/},
   {k:'magnolia',  lbl:'Finca Magnolia',   re:/finca\s*(alta\s*)?magnolia/},
   {k:'helechos',  lbl:'Los Helechos',     re:/los\s*helechos/},
@@ -1342,7 +1342,7 @@ const BRAND_DEFS = [
   {k:'diamante',  lbl:'Diamante',         re:/\bdiamante\b/}
 ];
 const AVAIL_BRANDS = BRAND_DEFS.filter(b => ITEMS.some(it => b.re.test(norm(it.prod))));
-const PDF_BRANDS_6 = ['toro', 'nativo', 'zumuva', 'resero', 'canciller', 'estancia'];
+const STAR_BRANDS = ['toro', 'resero', 'canciller', 'estancia', 'dilema'];
 const DEFAULT_ERP_COLS = ['qty', 'art', 'd1', 'd2', 'd3'];
 const ERP_COL_META = {
   qty:  {lbl:'Cantidad solicitada'},
@@ -2026,11 +2026,11 @@ function drawControls() {
   if (bBar && bChips) {
     if (AVAIL_BRANDS.length > 0) {
       bBar.hidden = false;
-      const avail6 = AVAIL_BRANDS.filter(b => PDF_BRANDS_6.includes(b.k)).map(b => b.k);
-      const isPreset6 = avail6.length > 0 && S.marcas.length === avail6.length && avail6.every(k => S.marcas.includes(k));
+      const availStar = AVAIL_BRANDS.filter(b => STAR_BRANDS.includes(b.k)).map(b => b.k);
+      const isPresetStar = availStar.length > 0 && S.marcas.length === availStar.length && availStar.every(k => S.marcas.includes(k));
       bChips.innerHTML =
         '<button type="button" class="chip' + (S.marcas.length === 0 ? ' act' : '') + '" data-b="">Todas</button>' +
-        (avail6.length > 0 ? '<button type="button" class="chip preset' + (isPreset6 ? ' act' : '') + '" data-preset="6" title="Seleccionar Toro, Nativo, Zumuva, Resero, Canciller y Estancia Mendoza">&#9733; 6 marcas PDF</button>' : '') +
+        (availStar.length > 0 ? '<button type="button" class="chip preset' + (isPresetStar ? ' act' : '') + '" data-preset="star" title="Seleccionar Toro, Resero, Canciller, Estancia Mendoza y Dilema">&#9733; 5 marcas estrella</button>' : '') +
         AVAIL_BRANDS.map(b =>
           '<button type="button" class="chip' + (S.marcas.includes(b.k) ? ' act' : '') + '" data-b="' + b.k + '" title="Clic o Ctrl+Clic para sumar/quitar ' + esc(b.lbl) + '">' + esc(b.lbl) + '</button>'
         ).join('') +
@@ -3584,14 +3584,14 @@ $('#brand-chips').onclick = e => {
     toast('Selección manual de PDF limpiada');
     return;
   }
-  const pre = e.target.closest('.chip[data-preset="6"]');
+  const pre = e.target.closest('.chip[data-preset="star"]');
   if (pre) {
-    const avail6 = AVAIL_BRANDS.filter(b => PDF_BRANDS_6.includes(b.k)).map(b => b.k);
-    const isSame = S.marcas.length === avail6.length && avail6.every(k => S.marcas.includes(k));
-    S.marcas = isSame ? [] : avail6;
+    const availStar = AVAIL_BRANDS.filter(b => STAR_BRANDS.includes(b.k)).map(b => b.k);
+    const isSame = S.marcas.length === availStar.length && availStar.every(k => S.marcas.includes(k));
+    S.marcas = isSame ? [] : availStar;
     drawControls();
     drawTable();
-    if (!isSame) toast('6 marcas activas: Toro, Nativo, Zumuva, Resero, Canciller y Estancia Mendoza');
+    if (!isSame) toast('5 marcas estrella: Toro, Resero, Canciller, Estancia Mendoza y Dilema');
     return;
   }
   const c = e.target.closest('.chip[data-b]');
