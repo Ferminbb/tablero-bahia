@@ -1195,7 +1195,7 @@ td.pub{background:transparent;color:var(--fg2);font-weight:500}
     </div>
     <div class="modal-bd">
       <p style="margin:0 0 8px;color:var(--mut);font-size:13px">
-        Pegá el mensaje tal cual lo mandó el cliente. Reconoce <strong>paletas / pallets</strong>, <strong>1/2 paleta</strong>, <strong>bases</strong>, <strong>bultos</strong>, formatos (<code>12 x 1</code>, <code>6 x 1 vid</code>, <code>6 x 750</code>) y abreviaturas (<code>tto</code>, <code>bco</code>, <code>che-chard</code>, <code>mdza</code>), e ignora saludos o preguntas.
+        Pegá el mensaje tal cual lo mandó el cliente. Reconoce <strong>paletas / pallets</strong>, <strong>1/2 paleta</strong>, <strong>bases / pisos</strong>, <strong>bultos</strong>, formatos (<code>12 x 1</code>, <code>6 x 1 vid</code>, <code>6 x 750</code>) y abreviaturas (<code>tto</code>, <code>bco</code>, <code>che-chard</code>, <code>mdza</code>), e ignora saludos o preguntas.
       </p>
       <textarea class="wa-area" id="wa-txt" placeholder="Ej:&#10;1 paleta dilema blanco dulce&#10;3 toro tinto 12 x 1&#10;2 toro tinto 6 x 1 vid&#10;1/2 paleta estancia che-chard dulce 6 x 750&#10;Me pasas precios de esto"></textarea>
       <div style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap">
@@ -3605,10 +3605,11 @@ function parseWaLine(line, hasPalContext) {
   let clean = norm(raw);
   let unit = 'bultos', mult = 1, rest = raw, explicitQty = false;
 
-  let m = clean.match(/^\s*(?:medio|media|1\/2|0[.,]5)\s*(?:pallets?|palets?|paletas?|p\b)\s*(?:de\s+)?(.*)$/i);
+  let m = clean.match(/^\s*(?:medio|media|1\/2|0[.,]5)\s*(?:pallets?|paletas?|palets?|p)\b\s*(?:de\s+)?(.*)$/i);
   if (m) { unit = 'pallet'; mult = 0.5; rest = m[1]; explicitQty = true; }
-  else if ((m = clean.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:pallets?|palets?|paletas?)\s*(?:de\s+)?(.*)$/i))) { unit = 'pallet'; mult = parseFloat(m[1].replace(',', '.')); rest = m[2]; explicitQty = true; }
-  else if ((m = clean.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:bases?|filas?)\s*(?:de\s+)?(.*)$/i))) { unit = 'base'; mult = parseFloat(m[1].replace(',', '.')); rest = m[2]; explicitQty = true; }
+  else if ((m = clean.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:pallets?|paletas?|palets?)\b\s*(?:de\s+)?(.*)$/i))) { unit = 'pallet'; mult = parseFloat(m[1].replace(',', '.')); rest = m[2]; explicitQty = true; }
+  else if ((m = clean.match(/^\s*(?:medio|media|1\/2|0[.,]5)\s*(?:bases?|filas?|pisos?)\b\s*(?:de\s+)?(.*)$/i))) { unit = 'base'; mult = 0.5; rest = m[1]; explicitQty = true; }
+  else if ((m = clean.match(/^\s*(?:(\d+(?:[.,]\d+)?)\s*|(?:un|una)\s+)(?:bases?|filas?|pisos?)\b\s*(?:de\s+)?(.*)$/i))) { unit = 'base'; mult = m[1] ? parseFloat(m[1].replace(',', '.')) : 1; rest = m[2]; explicitQty = true; }
   else if ((m = clean.match(/^\s*(\d+)\s*(?:bultos?|cajas?|packs?|unid(?:ades)?|u\b)\s*(?:de\s+)?(.*)$/i))) { unit = 'bultos'; mult = parseInt(m[1], 10); rest = m[2]; explicitQty = true; }
   else if ((m = clean.match(/^\s*(\d+(?:[.,]\d+)?)\s+(.+)$/i))) {
     mult = parseFloat(m[1].replace(',', '.'));
@@ -3616,6 +3617,8 @@ function parseWaLine(line, hasPalContext) {
     explicitQty = true;
     unit = (hasPalContext && mult <= 10) ? 'pallet' : 'bultos';
   }
+  else if ((m = clean.match(/^(.*?)(?:\s*[-–:,x×]\s*|\s+)(?:medio|media|1\/2|0[.,]5)\s*(?:bases?|filas?|pisos?)\b\s*$/i))) { unit = 'base'; mult = 0.5; rest = m[1]; explicitQty = true; }
+  else if ((m = clean.match(/^(.*?)(?:\s*[-–:,x×]\s*|\s+)(?:(\d+(?:[.,]\d+)?)\s*|(?:un|una)\s+)(?:bases?|filas?|pisos?)\b\s*$/i))) { unit = 'base'; mult = m[2] ? parseFloat(m[2].replace(',', '.')) : 1; rest = m[1]; explicitQty = true; }
 
   const tokens = expandText(rest).filter(t => !['de','del','el','la','los','las','por','x','un','una','1'].includes(t));
   if (!tokens.length) return null;
